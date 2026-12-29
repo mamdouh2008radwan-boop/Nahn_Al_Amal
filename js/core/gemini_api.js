@@ -2,13 +2,15 @@
   'use strict';
 
   const API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
+  const DEPRECATED_MODELS = new Set(['gemini-2.0-flash', 'gemini-2.5-flash', 'gemini-1.5-flash', 'gemini-1.5-pro']);
   let chatHistory = [];
+  let cachedWorkingModel = null;
 
   function getSettings() {
     const user = window.NAHN_STORAGE && window.NAHN_STORAGE.getActiveUser();
     const s = (user && user.progress && user.progress.settings) || {};
-    const savedModel = (!s.textModel || s.textModel === 'gemini-2.0-flash' || s.textModel === 'gemini-2.5-flash')
-      ? 'gemini-3.8-flash'
+    const savedModel = (!s.textModel || DEPRECATED_MODELS.has(s.textModel))
+      ? 'gemini-3.5-flash-lite'
       : s.textModel;
 
     return {
@@ -47,49 +49,104 @@
       .join('\n');
   }
 
+  async function discoverAvailableModels(apiKey) {
+    try {
+      const res = await fetch(`${API_BASE}?key=${encodeURIComponent(apiKey)}`);
+      if (!res.ok) return [];
+      const data = await res.json();
+      const models = (data && data.models) || [];
+      const candidates = models
+        .filter((m) =>
+          Array.isArray(m.supportedGenerationMethods) &&
+          m.supportedGenerationMethods.includes('generateContent') &&
+          /gemini/i.test(m.name) &&
+          !/embedding|imagen|veo|aqa|tts|audio|live|robotics|computer-use/i.test(m.name)
+        )
+        .map((m) => m.name.replace(/^models\//, ''))
+        .filter((n) => !DEPRECATED_MODELS.has(n));
+
+      return candidates.sort((a, b) => {
+        const score = (x) =>
+          (/3\.5-flash-lite/i.test(x) ? 100 : 0) +
+          (/flash-lite/i.test(x) ? 60 : 0) +
+          (/3\./.test(x) ? 40 : 0) +
+          (/flash/i.test(x) ? 20 : 0);
+        return score(b) - score(a);
+      });
+    } catch (_) {
+      return [];
+    }
+  }
+
+  async function trySingleModel(model, apiKey, payload) {
+    const url = `${API_BASE}/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg = (data && data.error && data.error.message) || `HTTP ${res.status}`;
+      const err = new Error(msg);
+      err.status = res.status;
+      throw err;
+    }
+    const text =
+      data?.candidates?.[0]?.content?.parts
+        ?.map((p) => p.text || '')
+        .join('')
+        .trim() || '';
+    if (!text) throw new Error('لم يرجع النموذج نصاً — حاول مجدداً.');
+    return text;
+  }
+
   async function callGenerateContent(payload, preferredModel) {
     const cfg = getSettings();
     if (!cfg.apiKey) {
       throw new Error('يرجى إدخال مفتاح Gemini API الخاص بك من الإعدادات ⚙️ أولاً.');
     }
 
-    const modelsToTry = Array.from(
-      new Set(
-        [preferredModel || cfg.textModel, 'gemini-3.8-flash', 'gemini-2.5-flash']
-          .filter((m) => m && m !== 'gemini-2.0-flash')
-      )
-    );
+    const baseCandidates = [
+      cachedWorkingModel,
+      'gemini-3.5-flash-lite',
+      preferredModel,
+      cfg.textModel,
+      'gemini-3.8-flash',
+      'gemini-3.5-flash'
+    ].filter((m) => m && !DEPRECATED_MODELS.has(m));
 
+    const tried = new Set();
     let lastErr = null;
-    for (const model of modelsToTry) {
-      try {
-        const url = `${API_BASE}/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          const msg = (data && data.error && data.error.message) || `HTTP ${res.status}`;
-          lastErr = new Error(msg);
-          if (res.status === 404 || /not found|not supported|no longer available|deprecated/i.test(msg)) {
+
+    const runList = async (list) => {
+      for (const model of list) {
+        if (tried.has(model)) continue;
+        tried.add(model);
+        try {
+          const text = await trySingleModel(model, cfg.apiKey, payload);
+          cachedWorkingModel = model;
+          return { text, model };
+        } catch (err) {
+          lastErr = err;
+          const msg = String(err.message || '');
+          if (/API key|permission|quota|429|403|401/i.test(msg)) throw err;
+          if (err.status === 404 || /not found|not supported|no longer available|deprecated/i.test(msg)) {
             continue;
           }
-          throw lastErr;
+          throw err;
         }
-        const text =
-          data?.candidates?.[0]?.content?.parts
-            ?.map((p) => p.text || '')
-            .join('')
-            .trim() || '';
-        if (!text) throw new Error('لم يرجع النموذج نصاً — حاول مجدداً.');
-        return { text, model };
-      } catch (err) {
-        lastErr = err;
-        if (/API key|permission|quota|429|403|401/i.test(String(err.message))) break;
       }
-    }
+      return null;
+    };
+
+    const firstPass = await runList(baseCandidates);
+    if (firstPass) return firstPass;
+
+    const discovered = await discoverAvailableModels(cfg.apiKey);
+    const secondPass = await runList(discovered);
+    if (secondPass) return secondPass;
+
     throw lastErr || new Error('تعذر الاتصال بخدمة Gemini — تأكد من المفتاح والإنترنت.');
   }
 
@@ -184,7 +241,6 @@ Return ONLY valid JSON with this exact schema:
   "topic": "${topic}",
   "createdAt": "${new Date().toISOString()}",
   "questions": [
-    // Supported question shapes depending on type (for "mixed", mix shapes freely):
     // 1) mcq: { "kind": "mcq", "topic": "...", "q": "...", "options": ["A...", "B...", "C...", "D..."], "answer": 0, "explanation": "<Arabic+English explanation>" }
     // 2) tf: { "kind": "tf", "topic": "...", "q": "...", "answer": true, "explanation": "..." }
     // 3) gap: { "kind": "gap", "topic": "...", "q": "Sentence with _____ and hint", "accepted": ["word1", "word2"], "answer": "word1", "explanation": "..." }
