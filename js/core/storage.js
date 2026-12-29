@@ -21,9 +21,9 @@
     examHistory: [],           // [{ title, type, score, max, pct, date, weakTopics }]
     settings: {
       geminiApiKey: '',
-      voice: 'Aoede',
-      liveModel: 'gemini-3.8-flash-lite',
-      textModel: 'gemini-3.5-flash-lite',
+      voice: 'Puck',
+      liveModel: 'gemini-3.8-live',
+      textModel: 'gemini-3.6-flash',
       musicVolume: 25,
       sfxEnabled: true
     }
