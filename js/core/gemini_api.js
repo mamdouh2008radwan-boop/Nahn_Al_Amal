@@ -52,9 +52,26 @@ function getSettings() {
       throw new Error('يرجى إدخال مفتاح Gemini API الخاص بك من الإعدادات ⚙️ أولاً.');
     }
 
-    const modelsToTry = Array.from(
-      new Set([preferredModel || cfg.textModel, 'gemini-2.5-flash', 'gemini-2.0-flash'].filter(Boolean))
+const modelsToTry = Array.from(
+      new Set([preferredModel || cfg.textModel, 'gemini-3.8-flash', 'gemini-2.5-flash'].filter((m) => m && m !== 'gemini-2.0-flash'))
     );
+
+    let lastErr = null;
+    for (const model of modelsToTry) {
+      try {
+        const url = `${API_BASE}/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const msg = (data && data.error && data.error.message) || `HTTP ${res.status}`;
+          lastErr = new Error(msg);
+          if (res.status === 404 || /not found|not supported|no longer available/i.test(msg)) continue;
+          throw lastErr;
+        }
 
     let lastErr = null;
     for (const model of modelsToTry) {
