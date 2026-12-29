@@ -23,7 +23,7 @@
       geminiApiKey: '',
       voice: 'Aoede',
       liveModel: 'gemini-2.5-flash-native-audio-preview-12-2025',
-      textModel: 'gemini-3.8-flash',
+      textModel: 'gemini-3.5-flash-lite',
       musicVolume: 25,
       sfxEnabled: true
     }
@@ -106,6 +106,9 @@
         const u = parsed.users[uid];
         u.progress = Object.assign(DEFAULT_USER_PROGRESS(), u.progress || {});
         u.progress.settings = Object.assign(DEFAULT_USER_PROGRESS().settings, u.progress.settings || {});
+        if (['gemini-2.0-flash', 'gemini-2.5-flash'].includes(u.progress.settings.textModel)) {
+          u.progress.settings.textModel = 'gemini-3.5-flash-lite';
+        }
       });
       if (!parsed.githubSync) parsed.githubSync = createInitialDB().githubSync;
       return parsed;
