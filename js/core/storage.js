@@ -87,7 +87,7 @@
     return clean.slice(0, 2).toUpperCase();
   }
 
-  function loadDB() {
+function loadDB() {
     try {
       const raw = localStorage.getItem(DB_KEY);
       if (!raw) {
@@ -101,16 +101,24 @@
         saveDB(fresh);
         return fresh;
       }
-// Ensure schema completeness for every user
+      // Ensure schema completeness for every user
       Object.keys(parsed.users).forEach((uid) => {
         const u = parsed.users[uid];
         u.progress = Object.assign(DEFAULT_USER_PROGRESS(), u.progress || {});
         u.progress.settings = Object.assign(DEFAULT_USER_PROGRESS().settings, u.progress.settings || {});
-        if (['gemini-2.0-flash', 'gemini-2.5-flash'].includes(u.progress.settings.textModel)) {
-          u.progress.settings.textModel = 'gemini-3.5-flash-lite';
+
+        const validLive = [
+          'gemini-3.8-live',
+          'gemini-2.5-flash-native-audio-preview-12-2025',
+          'gemini-2.5-flash-native-audio-preview-09-2025'
+        ];
+        if (!validLive.includes(u.progress.settings.liveModel)) {
+          u.progress.settings.liveModel = 'gemini-3.8-live';
         }
-        if (!u.progress.settings.liveModel || /2\.0|2\.5/.test(u.progress.settings.liveModel)) {
-          u.progress.settings.liveModel = 'gemini-3.8-flash-lite';
+
+        const validText = ['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.8-flash'];
+        if (!validText.includes(u.progress.settings.textModel)) {
+          u.progress.settings.textModel = 'gemini-3.6-flash';
         }
       });
       if (!parsed.githubSync) parsed.githubSync = createInitialDB().githubSync;
