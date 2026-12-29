@@ -1,18 +1,20 @@
 (function (window, document) {
   'use strict';
 
-  const ECHO_COOLDOWN_MS = 550;
+  const ECHO_COOLDOWN_MS = 450;
 
   let ws = null;
   let connected = false;
   let mode = 'idle'; // 'idle' | 'live_ws' | 'smart_voice'
   let currentCfg = null;
   let activeLiveModel = null;
+  let activeApiVersion = 'v1beta';
 
   // Audio I/O state
   let micStream = null;
   let inputCtx = null;
   let inputProcessor = null;
+  let inputSilentGain = null;
   let outputCtx = null;
   let nextPlayTime = 0;
   let activeSources = [];
@@ -47,6 +49,18 @@
     if (statusEl && statusText) statusEl.textContent = statusText;
     if (waves) waves.classList.toggle('speaking', !!isSpeaking);
     if (voiceBadge && currentCfg && currentCfg.voice) voiceBadge.textContent = currentCfg.voice;
+  }
+
+  function updateMicWaveVisual(rms) {
+    if (isModelSpeaking) return;
+    const waves = $('live-wave-bars');
+    if (!waves) return;
+    const bars = waves.querySelectorAll('span');
+    const level = Math.min(1, rms * 14);
+    bars.forEach((bar, i) => {
+      const h = level > 0.08 ? Math.max(5, Math.round(5 + level * (10 + (i % 4) * 3))) : 6;
+      bar.style.height = `${h}px`;
+    });
   }
 
   function appendOrUpdateStream(role, chunkText, reset = false) {
@@ -98,13 +112,17 @@
 
   // ================= PCM AUDIO UTILITIES =================
   function downsampleTo16k(float32Array, sourceRate) {
-    if (sourceRate === 16000) return float32Array;
-    const ratio = sourceRate / 16000;
-    const outLen = Math.floor(float32Array.length / ratio);
+    if (!sourceRate || sourceRate === 16000) return float32Array;
+    const outLen = Math.max(1, Math.round((float32Array.length * 16000) / sourceRate));
     const out = new Float32Array(outLen);
+    const step = (float32Array.length - 1) / Math.max(1, outLen - 1);
     for (let i = 0; i < outLen; i++) {
-      const idx = Math.floor(i * ratio);
-      out[i] = float32Array[idx];
+      const pos = i * step;
+      const idx = Math.floor(pos);
+      const frac = pos - idx;
+      const s0 = float32Array[idx] || 0;
+      const s1 = float32Array[Math.min(idx + 1, float32Array.length - 1)] || s0;
+      out[i] = s0 + (s1 - s0) * frac;
     }
     return out;
   }
@@ -113,7 +131,7 @@
     const buf = new ArrayBuffer(float32Array.length * 2);
     const view = new DataView(buf);
     for (let i = 0; i < float32Array.length; i++) {
-      let s = Math.max(-1, Math.min(1, float32Array[i]));
+      const s = Math.max(-1, Math.min(1, float32Array[i]));
       view.setInt16(i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
     }
     const bytes = new Uint8Array(buf);
@@ -135,7 +153,7 @@
     isModelSpeaking = false;
     setDockUI(
       connected && activeLiveModel
-        ? `Live (${activeLiveModel}) — أستمع إليك 🎙️`
+        ? `Live (${activeLiveModel}) — أستمع إليك الآن 🎙️`
         : 'أستمع إليك الآن (المقاطعة الفورية مفعلة)',
       connected,
       false
@@ -199,9 +217,19 @@
     });
 
     const Ctx = window.AudioContext || window.webkitAudioContext;
-    inputCtx = new Ctx();
+    if (!inputCtx || inputCtx.state === 'closed') {
+      inputCtx = new Ctx();
+    }
+    if (inputCtx.state === 'suspended') {
+      await inputCtx.resume();
+    }
+
     const source = inputCtx.createMediaStreamSource(micStream);
     inputProcessor = inputCtx.createScriptProcessor(4096, 1, 1);
+
+    // Zero-gain sink keeps ScriptProcessor ticking cleanly without speaker feedback
+    inputSilentGain = inputCtx.createGain();
+    inputSilentGain.gain.value = 0;
 
     inputProcessor.onaudioprocess = (ev) => {
       if (!connected || !ws || ws.readyState !== WebSocket.OPEN) return;
@@ -210,10 +238,11 @@
       let sum = 0;
       for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
       const rms = Math.sqrt(sum / input.length);
+      updateMicWaveVisual(rms);
 
-      const inCooldown = (Date.now() - lastSpeakerActivityMs) < ECHO_COOLDOWN_MS;
+      // Client-side barge-in if user speaks clearly while AI is talking
       if (isModelSpeaking) {
-        if (rms > 0.14) {
+        if (rms > 0.09) {
           bargeInFrames += 1;
           if (bargeInFrames >= 3) {
             stopAllPlayback();
@@ -222,34 +251,46 @@
         } else {
           bargeInFrames = 0;
         }
-      } else if (inCooldown) {
-        return;
       }
+
+      const inCooldown = !isModelSpeaking && (Date.now() - lastSpeakerActivityMs) < ECHO_COOLDOWN_MS && rms < 0.05;
+      if (inCooldown) return;
 
       const pcm16k = downsampleTo16k(input, inputCtx.sampleRate);
       const b64 = floatTo16BitPCMBase64(pcm16k);
-      try {
-        ws.send(
-          JSON.stringify({
+
+      // v1beta expects `realtimeInput.audio` (matches google-genai SDK send_realtime_input(audio=...))
+      const payload = activeApiVersion === 'v1alpha'
+        ? {
             realtimeInput: {
               mediaChunks: [{ mimeType: 'audio/pcm;rate=16000', data: b64 }]
             }
-          })
-        );
+          }
+        : {
+            realtimeInput: {
+              audio: { mimeType: 'audio/pcm;rate=16000', data: b64 }
+            }
+          };
+
+      try {
+        ws.send(JSON.stringify(payload));
       } catch (_) {}
     };
 
     source.connect(inputProcessor);
-    inputProcessor.connect(inputCtx.destination);
+    inputProcessor.connect(inputSilentGain);
+    inputSilentGain.connect(inputCtx.destination);
   }
 
   function stopMicStreaming() {
     try { if (inputProcessor) inputProcessor.disconnect(); } catch (_) {}
-    try { if (inputCtx) inputCtx.close(); } catch (_) {}
+    try { if (inputSilentGain) inputSilentGain.disconnect(); } catch (_) {}
+    try { if (inputCtx && inputCtx.state !== 'closed') inputCtx.close(); } catch (_) {}
     if (micStream) {
       micStream.getTracks().forEach((t) => { try { t.stop(); } catch (_) {} });
     }
     inputProcessor = null;
+    inputSilentGain = null;
     inputCtx = null;
     micStream = null;
   }
@@ -432,12 +473,22 @@
       currentCfg = Object.assign({ voice: 'Puck', context: { label: 'خريطة الرحلة', details: '' } }, cfg || {});
       setDockUI('جارٍ الاتصال بـ Gemini Live...', false, false);
 
+      // Unlock AudioContexts immediately inside the user click gesture!
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) {
+          if (!inputCtx || inputCtx.state === 'closed') inputCtx = new Ctx();
+          if (inputCtx.state === 'suspended') inputCtx.resume().catch(() => {});
+          if (!outputCtx || outputCtx.state === 'closed') outputCtx = new Ctx({ sampleRate: 24000 });
+          if (outputCtx.state === 'suspended') outputCtx.resume().catch(() => {});
+        }
+      } catch (_) {}
+
       const userModel =
         currentCfg.model && currentCfg.model !== 'auto' && currentCfg.model !== 'gemini-3.8-flash-lite'
           ? currentCfg.model
           : null;
 
-      // Exact Nextronic proven priority order on v1beta!
       const rawCandidates = [
         ...(userModel ? [['v1beta', userModel]] : []),
         ['v1beta', 'gemini-3.8-live'],
@@ -457,16 +508,19 @@
 
       let liveSocket = null;
       let chosenModel = null;
+      let chosenVer = 'v1beta';
 
       for (const [ver, mdl] of candidates) {
         try {
           liveSocket = await openWebSocketAttempt(currentCfg, ver, mdl, true);
           chosenModel = mdl;
+          chosenVer = ver;
           break;
         } catch (_) {
           try {
             liveSocket = await openWebSocketAttempt(currentCfg, ver, mdl, false);
             chosenModel = mdl;
+            chosenVer = ver;
             break;
           } catch (_) {}
         }
@@ -477,6 +531,7 @@
         connected = true;
         mode = 'live_ws';
         activeLiveModel = chosenModel;
+        activeApiVersion = chosenVer;
         try {
           await startMicStreaming();
           setDockUI(`متصل Live (${chosenModel}) — تحدث بحرية 🎙️`, true, false);
