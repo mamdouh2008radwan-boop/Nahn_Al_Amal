@@ -4,13 +4,16 @@
   const API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
   let chatHistory = [];
 
-  function getSettings() {
+function getSettings() {
     const user = window.NAHN_STORAGE && window.NAHN_STORAGE.getActiveUser();
     const s = (user && user.progress && user.progress.settings) || {};
+    const savedModel = (!s.textModel || s.textModel === 'gemini-2.0-flash' || s.textModel === 'gemini-2.5-flash')
+      ? 'gemini-3.8-flash'
+      : s.textModel;
     return {
       userName: (user && user.name) || 'ممدوح',
       apiKey: (s.geminiApiKey || '').trim(),
-      textModel: s.textModel || 'gemini-2.5-flash',
+      textModel: savedModel,
       voice: s.voice || 'Aoede',
       liveModel: s.liveModel || 'gemini-2.5-flash-native-audio-preview-12-2025'
     };
