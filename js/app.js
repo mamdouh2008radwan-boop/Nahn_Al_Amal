@@ -793,9 +793,9 @@
     const gh = db.githubSync || {};
 
     $('set-api-key').value = s.geminiApiKey || '';
-    $('set-voice').value = s.voice || 'Aoede';
-    $('set-live-model').value = (s.liveModel && !/2\.0|2\.5/.test(s.liveModel)) ? s.liveModel : 'gemini-3.8-flash-lite';
-    $('set-text-model').value = (s.textModel && !['gemini-2.0-flash', 'gemini-2.5-flash'].includes(s.textModel)) ? s.textModel : 'gemini-3.5-flash-lite';
+    $('set-voice').value = s.voice || 'Puck';
+    $('set-live-model').value = s.liveModel || 'gemini-3.8-live';
+    $('set-text-model').value = s.textModel || 'gemini-3.6-flash';
     $('set-music-vol').value = s.musicVolume ?? 25;
 
     $('set-gh-owner').value = gh.owner || '';
