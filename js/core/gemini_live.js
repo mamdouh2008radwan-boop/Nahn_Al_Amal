@@ -1,14 +1,13 @@
 (function (window, document) {
   'use strict';
 
-  const ECHO_COOLDOWN_MS = 450;
-
   let ws = null;
   let connected = false;
   let mode = 'idle'; // 'idle' | 'live_ws' | 'smart_voice'
   let currentCfg = null;
   let activeLiveModel = null;
   let activeApiVersion = 'v1beta';
+  let useLegacyMediaChunks = false;
 
   // Audio I/O state
   let micStream = null;
@@ -19,8 +18,7 @@
   let nextPlayTime = 0;
   let activeSources = [];
   let isModelSpeaking = false;
-  let lastSpeakerActivityMs = 0;
-  let bargeInFrames = 0;
+  let sentAudioChunks = 0;
 
   // Streaming transcript bubbles
   let activeAiBubble = null;
@@ -56,21 +54,24 @@
     const waves = $('live-wave-bars');
     if (!waves) return;
     const bars = waves.querySelectorAll('span');
-    const level = Math.min(1, rms * 14);
+    const level = Math.min(1, rms * 16);
     bars.forEach((bar, i) => {
-      const h = level > 0.08 ? Math.max(5, Math.round(5 + level * (10 + (i % 4) * 3))) : 6;
+      const h = level > 0.06 ? Math.max(5, Math.round(5 + level * (10 + (i % 4) * 3))) : 6;
       bar.style.height = `${h}px`;
     });
   }
 
-  function appendOrUpdateStream(role, chunkText, reset = false) {
+  function appendOrUpdateStream(role, chunkText) {
     const box = $('live-transcript');
     if (!box) return;
     const clean = String(chunkText || '');
-    if (!clean && !reset) return;
+    if (!clean) return;
 
     if (role === 'ai') {
-      if (reset || !activeAiBubble) {
+      // Close user bubble once AI starts replying
+      activeUserBubble = null;
+      activeUserText = '';
+      if (!activeAiBubble) {
         activeAiText = clean;
         const wrap = document.createElement('div');
         wrap.className = 'chat-msg msg-ai';
@@ -85,7 +86,10 @@
         activeAiBubble.textContent = activeAiText;
       }
     } else {
-      if (reset || !activeUserBubble) {
+      // Close AI bubble once user speaks
+      activeAiBubble = null;
+      activeAiText = '';
+      if (!activeUserBubble) {
         activeUserText = clean;
         const wrap = document.createElement('div');
         wrap.className = 'chat-msg msg-user';
@@ -111,18 +115,25 @@
   }
 
   // ================= PCM AUDIO UTILITIES =================
+  // Anti-aliased averaging downsampler (only runs if browser ignores 16kHz AudioContext)
   function downsampleTo16k(float32Array, sourceRate) {
     if (!sourceRate || sourceRate === 16000) return float32Array;
-    const outLen = Math.max(1, Math.round((float32Array.length * 16000) / sourceRate));
+    const ratio = sourceRate / 16000;
+    const outLen = Math.max(1, Math.floor(float32Array.length / ratio));
     const out = new Float32Array(outLen);
-    const step = (float32Array.length - 1) / Math.max(1, outLen - 1);
-    for (let i = 0; i < outLen; i++) {
-      const pos = i * step;
-      const idx = Math.floor(pos);
-      const frac = pos - idx;
-      const s0 = float32Array[idx] || 0;
-      const s1 = float32Array[Math.min(idx + 1, float32Array.length - 1)] || s0;
-      out[i] = s0 + (s1 - s0) * frac;
+    let offsetResult = 0;
+    let offsetBuffer = 0;
+    while (offsetResult < outLen) {
+      const nextOffsetBuffer = Math.min(float32Array.length, Math.round((offsetResult + 1) * ratio));
+      let accum = 0;
+      let count = 0;
+      for (let i = offsetBuffer; i < nextOffsetBuffer; i++) {
+        accum += float32Array[i];
+        count++;
+      }
+      out[offsetResult] = count > 0 ? accum / count : 0;
+      offsetResult++;
+      offsetBuffer = nextOffsetBuffer;
     }
     return out;
   }
@@ -190,23 +201,22 @@
     nextPlayTime += audioBuffer.duration;
 
     isModelSpeaking = true;
-    lastSpeakerActivityMs = Date.now();
-    setDockUI(`Gemini يتحدث (${activeLiveModel || 'Live'})...`, true, true);
+    setDockUI(`Gemini يتحدث (${activeLiveModel || 'Live'})... قاطعه بصوتك عادي`, true, true);
     activeSources.push(src);
 
     src.onended = () => {
       activeSources = activeSources.filter((s) => s !== src);
-      lastSpeakerActivityMs = Date.now();
       if (activeSources.length === 0) {
         isModelSpeaking = false;
         if (connected) {
-          setDockUI(`متصل Live (${activeLiveModel || 'Live'}) — تحدث بحرية 🎙️`, true, false);
+          setDockUI(`متصل Live (${activeLiveModel || 'Live'}) — أستمع لصوتك 🎙️`, true, false);
         }
       }
     };
   }
 
   async function startMicStreaming() {
+    sentAudioChunks = 0;
     micStream = await navigator.mediaDevices.getUserMedia({
       audio: {
         echoCancellation: true,
@@ -218,49 +228,41 @@
 
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!inputCtx || inputCtx.state === 'closed') {
-      inputCtx = new Ctx();
+      try {
+        inputCtx = new Ctx({ sampleRate: 16000 });
+      } catch (_) {
+        inputCtx = new Ctx();
+      }
     }
     if (inputCtx.state === 'suspended') {
       await inputCtx.resume();
     }
 
     const source = inputCtx.createMediaStreamSource(micStream);
-    inputProcessor = inputCtx.createScriptProcessor(4096, 1, 1);
+    // 2048 @ 16kHz = 128ms chunks | 4096 @ 48kHz = 85ms chunks
+    const bufSize = inputCtx.sampleRate <= 24000 ? 2048 : 4096;
+    inputProcessor = inputCtx.createScriptProcessor(bufSize, 1, 1);
 
-    // Zero-gain sink keeps ScriptProcessor ticking cleanly without speaker feedback
     inputSilentGain = inputCtx.createGain();
     inputSilentGain.gain.value = 0;
 
     inputProcessor.onaudioprocess = (ev) => {
       if (!connected || !ws || ws.readyState !== WebSocket.OPEN) return;
-      const input = ev.inputBuffer.getChannelData(0);
+      const rawInput = ev.inputBuffer.getChannelData(0);
 
       let sum = 0;
-      for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
-      const rms = Math.sqrt(sum / input.length);
+      for (let i = 0; i < rawInput.length; i++) sum += rawInput[i] * rawInput[i];
+      const rms = Math.sqrt(sum / rawInput.length);
       updateMicWaveVisual(rms);
 
-      // Client-side barge-in if user speaks clearly while AI is talking
-      if (isModelSpeaking) {
-        if (rms > 0.09) {
-          bargeInFrames += 1;
-          if (bargeInFrames >= 3) {
-            stopAllPlayback();
-            bargeInFrames = 0;
-          }
-        } else {
-          bargeInFrames = 0;
-        }
+      // Gentle boost for quiet laptop mics without clipping
+      const pcm16k = downsampleTo16k(rawInput, inputCtx.sampleRate);
+      for (let i = 0; i < pcm16k.length; i++) {
+        pcm16k[i] = Math.max(-1, Math.min(1, pcm16k[i] * 1.4));
       }
-
-      const inCooldown = !isModelSpeaking && (Date.now() - lastSpeakerActivityMs) < ECHO_COOLDOWN_MS && rms < 0.05;
-      if (inCooldown) return;
-
-      const pcm16k = downsampleTo16k(input, inputCtx.sampleRate);
       const b64 = floatTo16BitPCMBase64(pcm16k);
 
-      // v1beta expects `realtimeInput.audio` (matches google-genai SDK send_realtime_input(audio=...))
-      const payload = activeApiVersion === 'v1alpha'
+      const payload = (activeApiVersion === 'v1alpha' || useLegacyMediaChunks)
         ? {
             realtimeInput: {
               mediaChunks: [{ mimeType: 'audio/pcm;rate=16000', data: b64 }]
@@ -274,7 +276,13 @@
 
       try {
         ws.send(JSON.stringify(payload));
-      } catch (_) {}
+        sentAudioChunks += 1;
+        if (sentAudioChunks === 5 && !isModelSpeaking) {
+          setDockUI(`متصل Live (${activeLiveModel}) — المايك يرسل صوتك ✓ 🎙️`, true, false);
+        }
+      } catch (err) {
+        console.warn('[LIVE] Audio send error:', err);
+      }
     };
 
     source.connect(inputProcessor);
@@ -303,7 +311,10 @@
     return `${base}\n\nتعليمات المحادثة الصوتية المباشرة:\n- تحدث بصوت طبيعي ومريح ومتفاعل (عربي مصري واضح + إنجليزي بنطق سليم).\n- اجعل ردودك مركزة وسلسة (2 إلى 4 جمل) ثم اسأل الطالب سؤالاً تفاعلياً صغيراً.\n- إذا قاطعك الطالب توقف فوراً واستمع له بترحيب.`;
   }
 
-  function openWebSocketAttempt(cfg, apiVersion, modelName, withTranscription = true) {
+  function openWebSocketAttempt(cfg, apiVersion, modelName, opts = {}) {
+    const withTranscription = opts.withTranscription !== false;
+    const withVad = !!opts.withVad;
+
     return new Promise((resolve, reject) => {
       const endpoint = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.${apiVersion}.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(cfg.apiKey)}`;
       const socket = new WebSocket(endpoint);
@@ -335,6 +346,17 @@
         if (withTranscription) {
           setupObj.inputAudioTranscription = {};
           setupObj.outputAudioTranscription = {};
+        }
+        if (withVad) {
+          setupObj.realtimeInputConfig = {
+            automaticActivityDetection: {
+              disabled: false,
+              startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
+              endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH',
+              prefixPaddingMs: 120,
+              silenceDurationMs: 500
+            }
+          };
         }
         socket.send(JSON.stringify({ setup: setupObj }));
       };
@@ -380,7 +402,8 @@
         }
       };
 
-      socket.onerror = () => {
+      socket.onerror = (err) => {
+        console.warn(`[LIVE] WS error (${apiVersion}/${modelName}):`, err);
         if (!setupDone) {
           clearTimeout(timer);
           reject(new Error('ws_error'));
@@ -388,10 +411,19 @@
       };
 
       socket.onclose = (ev) => {
+        console.warn(`[LIVE] WS closed (${apiVersion}/${modelName}) code=${ev.code} reason=${ev.reason || 'none'}`);
         if (!setupDone) {
           clearTimeout(timer);
           reject(new Error(`ws_closed_${ev.code}`));
         } else if (ws === socket) {
+          // If server rejected `realtimeInput.audio` with 1007, retry automatically with `mediaChunks`
+          if (ev.code === 1007 && !useLegacyMediaChunks && sentAudioChunks > 0) {
+            useLegacyMediaChunks = true;
+            const retryCfg = currentCfg;
+            GeminiLive.disconnect();
+            GeminiLive.connect(retryCfg);
+            return;
+          }
           GeminiLive.disconnect();
         }
       };
@@ -473,11 +505,13 @@
       currentCfg = Object.assign({ voice: 'Puck', context: { label: 'خريطة الرحلة', details: '' } }, cfg || {});
       setDockUI('جارٍ الاتصال بـ Gemini Live...', false, false);
 
-      // Unlock AudioContexts immediately inside the user click gesture!
+      // Unlock AudioContexts inside click gesture (16kHz input, 24kHz output)
       try {
         const Ctx = window.AudioContext || window.webkitAudioContext;
         if (Ctx) {
-          if (!inputCtx || inputCtx.state === 'closed') inputCtx = new Ctx();
+          if (!inputCtx || inputCtx.state === 'closed') {
+            try { inputCtx = new Ctx({ sampleRate: 16000 }); } catch (_) { inputCtx = new Ctx(); }
+          }
           if (inputCtx.state === 'suspended') inputCtx.resume().catch(() => {});
           if (!outputCtx || outputCtx.state === 'closed') outputCtx = new Ctx({ sampleRate: 24000 });
           if (outputCtx.state === 'suspended') outputCtx.resume().catch(() => {});
@@ -511,19 +545,19 @@
       let chosenVer = 'v1beta';
 
       for (const [ver, mdl] of candidates) {
-        try {
-          liveSocket = await openWebSocketAttempt(currentCfg, ver, mdl, true);
-          chosenModel = mdl;
-          chosenVer = ver;
-          break;
-        } catch (_) {
+        for (const opts of [
+          { withTranscription: true, withVad: true },
+          { withTranscription: true, withVad: false },
+          { withTranscription: false, withVad: false }
+        ]) {
           try {
-            liveSocket = await openWebSocketAttempt(currentCfg, ver, mdl, false);
+            liveSocket = await openWebSocketAttempt(currentCfg, ver, mdl, opts);
             chosenModel = mdl;
             chosenVer = ver;
             break;
           } catch (_) {}
         }
+        if (liveSocket) break;
       }
 
       if (liveSocket) {
@@ -538,7 +572,7 @@
           if (window.NAHN_APP) {
             window.NAHN_APP.showToast(`تم الاتصال بـ Gemini Live (${chosenModel}) بنجاح! 🎙️`, 'success');
           }
-          this.sendText(`أهلاً يا Gemini، أنا ${currentCfg.userName || 'ممدوح'} وحالياً فاتح: ${currentCfg.context?.label || 'خريطة الرحلة'}. حيّيني سريعاً وابدأ معايا!`);
+          this.sendText(`أهلاً يا Gemini، أنا ${currentCfg.userName || 'ممدوح'} وحالياً فاتح: ${currentCfg.context?.label || 'خريطة الرحلة'}. حيّيني سريعاً في جملة واحدة واسمعني!`);
         } catch (micErr) {
           this.disconnect();
           if (window.NAHN_APP) window.NAHN_APP.showToast('يرجى السماح بصلاحية الميكروفون للمتصفح', 'error');
@@ -574,14 +608,18 @@
         stopAllPlayback();
         finalizeStreamBubbles();
         const ctxNote = currentCfg?.context?.label ? `[السياق: ${currentCfg.context.label}] ` : '';
-        ws.send(
-          JSON.stringify({
-            clientContent: {
-              turns: [{ role: 'user', parts: [{ text: ctxNote + clean }] }],
-              turnComplete: true
+        // Match nextronic_live.py: send_realtime_input(text=...) so audio VAD stays 100% active!
+        const payload = activeApiVersion === 'v1alpha'
+          ? {
+              clientContent: {
+                turns: [{ role: 'user', parts: [{ text: ctxNote + clean }] }],
+                turnComplete: true
+              }
             }
-          })
-        );
+          : {
+              realtimeInput: { text: ctxNote + clean }
+            };
+        ws.send(JSON.stringify(payload));
         return;
       }
 
