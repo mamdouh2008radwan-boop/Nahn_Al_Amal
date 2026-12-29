@@ -101,13 +101,16 @@
         saveDB(fresh);
         return fresh;
       }
-      // Ensure schema completeness for every user
+// Ensure schema completeness for every user
       Object.keys(parsed.users).forEach((uid) => {
         const u = parsed.users[uid];
         u.progress = Object.assign(DEFAULT_USER_PROGRESS(), u.progress || {});
         u.progress.settings = Object.assign(DEFAULT_USER_PROGRESS().settings, u.progress.settings || {});
         if (['gemini-2.0-flash', 'gemini-2.5-flash'].includes(u.progress.settings.textModel)) {
           u.progress.settings.textModel = 'gemini-3.5-flash-lite';
+        }
+        if (!u.progress.settings.liveModel || /2\.0|2\.5/.test(u.progress.settings.liveModel)) {
+          u.progress.settings.liveModel = 'gemini-3.8-flash-lite';
         }
       });
       if (!parsed.githubSync) parsed.githubSync = createInitialDB().githubSync;
