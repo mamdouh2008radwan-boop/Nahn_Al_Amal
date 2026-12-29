@@ -22,7 +22,7 @@
     settings: {
       geminiApiKey: '',
       voice: 'Aoede',
-      liveModel: 'gemini-2.5-flash-native-audio-preview-12-2025',
+      liveModel: 'gemini-3.8-flash-lite',
       textModel: 'gemini-3.5-flash-lite',
       musicVolume: 25,
       sfxEnabled: true
