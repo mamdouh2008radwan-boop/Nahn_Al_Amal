@@ -131,7 +131,7 @@
           lastErr = err;
           const msg = String(err.message || '');
           if (/API key|permission|quota|429|403|401/i.test(msg)) throw err;
-          if (err.status === 404 || /not found|not supported|no longer available|deprecated/i.test(msg)) {
+          if (err.status === 404 || err.status === 503 || /not found|not supported|no longer available|deprecated|high demand|overloaded|unavailable/i.test(msg)) {
             continue;
           }
           throw err;
