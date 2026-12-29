@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>نحن الأمل | بالأمل سنبقى — الهدف 40/40</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="stylesheet" href="css/animations.css" />
+</head>
+<body class="theme-neom">
+  <canvas id="bg-particles" aria-hidden="true"></canvas>
+  <div class="ambient-orb orb-cyan" aria-hidden="true"></div>
+  <div class="ambient-orb orb-violet" aria-hidden="true"></div>
+  <div class="ambient-orb orb-emerald" aria-hidden="true"></div>
+
+  <!-- ================= LOGIN / PROFILE GATE ================= -->
+  <section id="auth-screen" class="auth-screen">
+    <div class="auth-container glass-panel">
+      <div class="auth-brand">
+        <div class="brand-emblem">
+          <span class="emblem-ring"></span>
+          <span class="emblem-core">40</span>
+        </div>
+        <div class="brand-pill">بالأمل سنبقى &bull; الهدف 40/40</div>
+        <h1 class="auth-title">نحن <span class="neon-text-cyan">الأمل</span></h1>
+        <p class="auth-subtitle">منصة السيطرة الكاملة على فاينال Business English B1+ بالذكاء الاصطناعي التفاعلي</p>
+      </div>
+
+      <div class="profiles-header">
+        <h2>اختر رحلتك أو أضف حساباً جديداً</h2>
+        <span id="sync-status-pill" class="sync-pill">جاهز للعمل محلياً</span>
+      </div>
+
+      <div id="profiles-grid" class="profiles-grid"></div>
+
+      <div class="auth-footer-bar">
+        <button id="btn-open-add-user" class="btn btn-neon-outline" type="button">
+          <span class="btn-icon">+</span>
+          <span>إضافة صديق جديد (Add User)</span>
+        </button>
+        <button id="btn-auth-sync" class="btn btn-ghost" type="button">
+          <span>مزامنة GitHub</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= MAIN APPLICATION SHELL ================= -->
+  <div id="app-shell" class="app-shell hidden">
+    <!-- Top Header -->
+    <header class="top-bar glass-panel">
+      <div class="top-bar-right">
+        <div class="mini-logo" id="btn-logo-home" title="خريطة الرحلة">
+          <span class="mini-logo-dot"></span>
+          <div>
+            <div class="mini-logo-title">نحن الأمل</div>
+            <div class="mini-logo-tagline">بالأمل سنبقى — الهدف 40/40</div>
+          </div>
+        </div>
+      </div>
+
+      <nav class="main-nav" id="main-nav" aria-label="التنقل الرئيسي">
+        <button class="nav-pill active" data-view="map" type="button">
+          <span class="nav-ico">🗺️</span><span>خريطة الرحلة</span>
+        </button>
+        <button class="nav-pill" data-view="vocab" type="button">
+          <span class="nav-ico">⚡</span><span>استوديو الكلمات</span>
+        </button>
+        <button class="nav-pill" data-view="exams" type="button">
+          <span class="nav-ico">🎯</span><span>ساحة الاختبارات</span>
+        </button>
+        <button class="nav-pill" data-view="custom-exam" type="button">
+          <span class="nav-ico">✨</span><span>ابتكر اختباراً</span>
+        </button>
+        <button class="nav-pill" data-view="leaderboard" type="button">
+          <span class="nav-ico">🏆</span><span>الليدربورد</span>
+        </button>
+        <button class="nav-pill" data-view="analytics" type="button">
+          <span class="nav-ico">📊</span><span>تقرير الجاهزية</span>
+        </button>
+      </nav>
+
+      <div class="top-bar-left">
+        <div class="xp-badge" title="نقاطك الكلية">
+          <span class="xp-dot"></span>
+          <strong id="header-xp">0</strong>
+          <small>XP</small>
+        </div>
+
+        <button id="btn-toggle-music" class="icon-btn" type="button" title="موسيقى التركيز الهادئة (Alpha Waves)">
+          <span id="music-icon">🎵</span>
+        </button>
+        <button id="btn-toggle-sfx" class="icon-btn active" type="button" title="المؤثرات الصوتية">
+          <span id="sfx-icon">🔊</span>
+        </button>
+        <button id="btn-open-settings" class="icon-btn" type="button" title="الإعدادات ومفتاح Gemini API">
+          <span>⚙️</span>
+        </button>
+
+        <button id="btn-user-chip" class="user-chip" type="button" title="تبديل الحساب">
+          <span id="header-avatar" class="user-chip-avatar">MR</span>
+          <span id="header-username" class="user-chip-name">ممدوح</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 48-Hour Countdown & Global Progress Strip -->
+    <div class="journey-telemetry glass-panel">
+      <div class="telemetry-item">
+        <span class="telemetry-label">التقدم الكلي نحو 40/40</span>
+        <div class="progress-track">
+          <div id="global-progress-fill" class="progress-fill" style="width: 0%;"></div>
+        </div>
+        <strong id="global-progress-pct" class="neon-text-cyan">0%</strong>
+      </div>
+      <div class="telemetry-stats">
+        <div class="stat-pill"><span>الكلمات المحفوظة:</span> <strong id="stat-words">0 / 180</strong></div>
+        <div class="stat-pill"><span>الاختبارات المجتازة:</span> <strong id="stat-exams">0 / 70</strong></div>
+        <div class="stat-pill"><span>أعلى فاينال:</span> <strong id="stat-best-final">0 / 40</strong></div>
+        <div class="stat-pill api-pill" id="api-status-badge" title="اضغط لإعداد مفتاح Gemini API">
+          <span class="status-dot offline" id="api-dot"></span>
+          <span id="api-status-text">Gemini API غير متصل</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Dynamic Workspace -->
+    <main id="main-workspace" class="main-workspace">
+      <section id="view-map" class="view-section active"></section>
+      <section id="view-vocab" class="view-section"></section>
+      <section id="view-exams" class="view-section"></section>
+      <section id="view-custom-exam" class="view-section"></section>
+      <section id="view-leaderboard" class="view-section"></section>
+      <section id="view-analytics" class="view-section"></section>
+    </main>
+
+    <!-- ================= FLOATING COLLAPSIBLE GEMINI LIVE VOICE DOCK ================= -->
+    <aside id="live-dock" class="live-dock collapsed glass-panel" aria-label="المساعد الصوتي التفاعلي">
+      <div class="live-dock-header" id="live-dock-toggle">
+        <div class="live-header-right">
+          <span class="live-pulse-dot" id="live-pulse-dot"></span>
+          <div>
+            <div class="live-title">Gemini Live الصوتي التفاعلي</div>
+            <div class="live-context-chip" id="live-context-label">السياق الحالي: خريطة الرحلة</div>
+          </div>
+        </div>
+        <div class="live-header-actions">
+          <button id="btn-live-quick-call" class="btn btn-live-call" type="button" title="بدء/إنهاء المحادثة الصوتية">
+            <span id="live-call-icon">🎙️</span>
+            <span id="live-call-text">تحدث لايف</span>
+          </button>
+          <button id="btn-live-expand" class="icon-btn" type="button" title="إظهار/إخفاء نافذة المحادثة">
+            <span id="live-expand-icon">▲</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="live-dock-body" id="live-dock-body">
+        <div class="live-visualizer-bar">
+          <div class="wave-bars" id="live-wave-bars">
+            <span></span><span></span><span></span><span></span><span></span>
+            <span></span><span></span><span></span><span></span><span></span>
+          </div>
+          <div class="live-mode-meta">
+            <span id="live-status-text">جاهز للاستماع والمقاطعة الفورية (Barge-in)</span>
+            <span id="live-voice-badge" class="voice-tag">Aoede</span>
+          </div>
+        </div>
+
+        <div id="live-transcript" class="live-transcript">
+          <div class="chat-msg msg-ai">
+            <div class="msg-bubble">أهلاً يا بطل! اضغط «تحدث لايف» أو اكتب سؤالك هنا — أنا شايف المرحلة والكلمة والسؤال اللي قدامك دلوقتي ومستعد أشرحلك وأدربك بالصوت عربي وإنجليزي.</div>
+          </div>
+        </div>
+
+        <div class="live-quick-prompts">
+          <button class="quick-chip" data-prompt="اشرحلي الكلمات أو الدرس الحالي بأسلوب قصة ممتعة عربي وإنجليزي" type="button">قصة ذكية للدرس</button>
+          <button class="quick-chip" data-prompt="اسمعني وأنا بنطق واختبرني شفهياً في 3 كلمات دلوقتي" type="button">اختبار نطق شفهي</button>
+          <button class="quick-chip" data-prompt="راجع معايا أهم فخاخ الامتحان في المرحلة دي" type="button">فخاخ المرحلة</button>
+        </div>
+
+        <form id="live-text-form" class="live-input-row">
+          <input id="live-text-input" type="text" placeholder="اكتب سؤالك لـ Gemini هنا أو تحدث بالمايك..." autocomplete="off" />
+          <button class="btn btn-neon" type="submit">إرسال</button>
+        </form>
+      </div>
+    </aside>
+  </div>
+
+  <!-- ================= MODALS ================= -->
+  <!-- Password / Auth Modal -->
+  <div id="modal-password" class="modal-backdrop hidden">
+    <div class="modal-card glass-panel">
+      <div class="modal-head">
+        <h3 id="pwd-modal-title">تسجيل الدخول</h3>
+        <button class="modal-close" data-close="modal-password" type="button">&times;</button>
+      </div>
+      <form id="pwd-form" class="modal-body">
+        <div class="modal-user-preview">
+          <div id="pwd-avatar" class="profile-avatar-lg">MR</div>
+          <div>
+            <strong id="pwd-username">ممدوح</strong>
+            <p id="pwd-hint" class="muted-text"></p>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="pwd-input" id="pwd-label">كلمة السر</label>
+          <input id="pwd-input" type="password" required minlength="4" placeholder="أدخل 4 أحرف أو أرقام على الأقل" autocomplete="current-password" />
+        </div>
+        <div class="form-group hidden" id="pwd-confirm-group">
+          <label for="pwd-confirm-input">تأكيد كلمة السر</label>
+          <input id="pwd-confirm-input" type="password" placeholder="أعد إدخال كلمة السر" autocomplete="new-password" />
+        </div>
+        <div id="pwd-error" class="form-error hidden"></div>
+        <div class="modal-actions">
+          <button type="submit" class="btn btn-neon full-w" id="pwd-submit-btn">دخول الرحلة</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add User Modal -->
+  <div id="modal-add-user" class="modal-backdrop hidden">
+    <div class="modal-card glass-panel">
+      <div class="modal-head">
+        <h3>إضافة حساب جديد إلى نحن الأمل</h3>
+        <button class="modal-close" data-close="modal-add-user" type="button">&times;</button>
+      </div>
+      <form id="add-user-form" class="modal-body">
+        <div class="form-group">
+          <label for="new-user-name">الاسم (يظهر على الشاشة الرئيسية والليدربورد)</label>
+          <input id="new-user-name" type="text" required maxlength="24" placeholder="مثال: أحمد / سارة / راشد" />
+        </div>
+        <div class="form-group">
+          <label for="new-user-pwd">كلمة سر خاصة برحلتك</label>
+          <input id="new-user-pwd" type="password" required minlength="4" placeholder="4 أحرف أو أرقام على الأقل" />
+        </div>
+        <div class="form-group">
+          <label>اختر لون الهالة النيون</label>
+          <div class="color-picker-row" id="avatar-color-picker">
+            <button type="button" class="color-swatch selected" data-color="#00f0ff" style="--sw:#00f0ff"></button>
+            <button type="button" class="color-swatch" data-color="#a855f7" style="--sw:#a855f7"></button>
+            <button type="button" class="color-swatch" data-color="#10b981" style="--sw:#10b981"></button>
+            <button type="button" class="color-swatch" data-color="#f59e0b" style="--sw:#f59e0b"></button>
+            <button type="button" class="color-swatch" data-color="#f43f5e" style="--sw:#f43f5e"></button>
+            <button type="button" class="color-swatch" data-color="#38bdf8" style="--sw:#38bdf8"></button>
+          </div>
+        </div>
+        <div id="add-user-error" class="form-error hidden"></div>
+        <div class="modal-actions">
+          <button type="submit" class="btn btn-neon full-w">إنشاء الحساب والانضمام للرحلة</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Settings & Gemini API / Voice / GitHub Sync Modal -->
+  <div id="modal-settings" class="modal-backdrop hidden">
+    <div class="modal-card modal-lg glass-panel">
+      <div class="modal-head">
+        <h3>الإعدادات — Gemini API والصوت ومزامنة GitHub</h3>
+        <button class="modal-close" data-close="modal-settings" type="button">&times;</button>
+      </div>
+      <form id="settings-form" class="modal-body">
+        <div class="settings-grid">
+          <div class="settings-block">
+            <h4>مفتاح Gemini API الخاص بك</h4>
+            <div class="form-group">
+              <label for="set-api-key">Gemini API Key (يُحفظ لحسابك فقط محلياً)</label>
+              <input id="set-api-key" type="password" placeholder="AIzaSy..." autocomplete="off" />
+            </div>
+            <div class="form-group">
+              <label for="set-voice">صوت المساعد التفاعلي (Gemini Live Voice)</label>
+              <select id="set-voice">
+                <option value="Aoede">Aoede — هادئ وطبيعي ودافئ</option>
+                <option value="Zephyr">Zephyr — سلس ومشرق للتركيز</option>
+                <option value="Puck">Puck — حماسي وتفاعلي</option>
+                <option value="Kore">Kore — واضح ومثالي للنطق الأكاديمي</option>
+                <option value="Charon">Charon — عميق ورصين</option>
+                <option value="Fenrir">Fenrir — قوي ومحفّز</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="set-live-model">موديل الصوت اللايف (Live Model)</label>
+              <select id="set-live-model">
+                <option value="gemini-2.5-flash-native-audio-preview-12-2025">Gemini 2.5 Flash Native Audio (Live)</option>
+                <option value="gemini-2.0-flash-live-001">Gemini 2.0 Flash Live</option>
+                <option value="gemini-2.5-flash-preview-native-audio-dialog">Gemini 2.5 Native Audio Dialog</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="set-text-model">موديل التصحيح وتوليد الاختبارات (Text / Vision)</label>
+              <select id="set-text-model">
+                <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
+                <option value="gemini-2.0-flash">Gemini 2.0 Flash</option>
+                <option value="gemini-2.5-pro">Gemini 2.5 Pro</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="settings-block">
+            <h4>مزامنة الليدربورد مجاناً عبر GitHub JSON</h4>
+            <div class="form-group">
+              <label for="set-gh-owner">GitHub Username</label>
+              <input id="set-gh-owner" type="text" placeholder="mamdouh2000-2000" />
+            </div>
+            <div class="form-group">
+              <label for="set-gh-repo">Repository Name</label>
+              <input id="set-gh-repo" type="text" placeholder="nahn-al-amal" />
+            </div>
+            <div class="form-group">
+              <label for="set-gh-branch">Branch &amp; JSON Path</label>
+              <div class="split-2">
+                <input id="set-gh-branch" type="text" placeholder="main" value="main" />
+                <input id="set-gh-path" type="text" placeholder="data/leaderboard.json" value="data/leaderboard.json" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="set-gh-token">GitHub Token (اختياري للرفع التلقائي — القراءة مجانية بدونه)</label>
+              <input id="set-gh-token" type="password" placeholder="ghp_..." autocomplete="off" />
+            </div>
+            <div class="form-group">
+              <label for="set-music-vol">مستوى موسيقى التركيز الهادئة</label>
+              <input id="set-music-vol" type="range" min="0" max="100" value="25" />
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-backup-bar">
+          <button type="button" id="btn-export-backup" class="btn btn-ghost">تصدير نسخة احتياطية JSON</button>
+          <label class="btn btn-ghost file-btn">
+            استيراد نسخة JSON
+            <input type="file" id="input-import-backup" accept=".json" hidden />
+          </label>
+          <button type="button" id="btn-sync-now" class="btn btn-neon-outline">مزامنة الآن</button>
+        </div>
+
+        <div class="modal-actions">
+          <button type="submit" class="btn btn-neon full-w">حفظ الإعدادات</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Celebration & Toast Container -->
+  <div id="celebration-overlay" class="celebration-overlay hidden">
+    <div class="celebration-card glass-panel">
+      <div class="celebration-icon" id="celeb-icon">🏆</div>
+      <h2 id="celeb-title">أداء أسطوري!</h2>
+      <p id="celeb-desc">لقد فتحت المرحلة التالية في طريقك نحو 40/40</p>
+      <div class="celebration-xp" id="celeb-xp">+120 XP</div>
+      <button id="btn-close-celeb" class="btn btn-neon" type="button">واصل التقدم</button>
+    </div>
+  </div>
+
+  <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
+
+  <!-- ================= SCRIPTS (PHASE 1 + HOOKS FOR PHASES 2 & 3) ================= -->
+  <script src="js/core/storage.js"></script>
+  <script src="js/core/audio_engine.js"></script>
+  <script src="js/data/vocab_data.js"></script>
+  <script src="js/data/lessons_data.js"></script>
+  <script src="js/core/gemini_api.js"></script>
+  <script src="js/core/gemini_live.js"></script>
+  <script src="js/data/exams_mcq_tf_order.js"></script>
+  <script src="js/data/exams_gap_error_open.js"></script>
+  <script src="js/data/final_mocks_data.js"></script>
+  <script src="js/ui/map_ui.js"></script>
+  <script src="js/ui/vocab_ui.js"></script>
+  <script src="js/ui/exam_ui.js"></script>
+  <script src="js/ui/analytics_ui.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

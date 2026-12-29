@@ -1,0 +1,27 @@
+{
+  "platform": "Nahn Al-Amal",
+  "target": "40/40",
+  "updatedAt": "2026-12-29T00:00:00Z",
+  "users": [
+    {
+      "id": "mamdouh",
+      "name": "ممدوح",
+      "englishName": "Mamdouh",
+      "isPrimary": true,
+      "avatarColor": "#00f0ff",
+      "avatarInitials": "MR",
+      "xp": 0,
+      "level": 1,
+      "stage": 1,
+      "wordsMastered": 0,
+      "examsPassed": 0,
+      "bestFinal": 0,
+      "streak": 1,
+      "badges": [
+        "المؤسس"
+      ],
+      "passwordHash": null,
+      "lastActive": "2026-12-29T00:00:00Z"
+    }
+  ]
+}
