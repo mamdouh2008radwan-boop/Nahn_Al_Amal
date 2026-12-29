@@ -109,11 +109,11 @@
 
     const baseCandidates = [
       cachedWorkingModel,
+      'gemini-3.6-flash',
       'gemini-3.5-flash-lite',
       preferredModel,
       cfg.textModel,
-      'gemini-3.8-flash',
-      'gemini-3.5-flash'
+      'gemini-3.8-flash'
     ].filter((m) => m && !DEPRECATED_MODELS.has(m));
 
     const tried = new Set();
