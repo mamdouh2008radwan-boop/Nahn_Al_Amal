@@ -795,7 +795,7 @@
     $('set-api-key').value = s.geminiApiKey || '';
     $('set-voice').value = s.voice || 'Aoede';
     $('set-live-model').value = s.liveModel || 'gemini-2.5-flash-native-audio-preview-12-2025';
-    $('set-text-model').value = (s.textModel && s.textModel !== 'gemini-2.0-flash') ? s.textModel : 'gemini-3.8-flash';
+    $('set-text-model').value = (s.textModel && !['gemini-2.0-flash', 'gemini-2.5-flash'].includes(s.textModel)) ? s.textModel : 'gemini-3.5-flash-lite';
     $('set-music-vol').value = s.musicVolume ?? 25;
 
     $('set-gh-owner').value = gh.owner || '';
