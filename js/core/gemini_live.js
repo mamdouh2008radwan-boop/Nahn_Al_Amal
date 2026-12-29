@@ -483,7 +483,9 @@ const DEPRECATED_LIVE = new Set(['gemini-2.0-flash-exp']);
         ['v1alpha', 'gemini-3.8-flash-native-audio-preview'],
         ['v1beta', 'gemini-3.8-flash-live'],
         ['v1beta', 'gemini-3.8-flash'],
-        ['v1beta', 'gemini-3.5-flash-lite']
+        ['v1beta', 'gemini-3.5-flash-lite'],
+        ['v1beta', 'gemini-2.5-flash-native-audio-preview-12-2025'],
+        ['v1alpha', 'gemini-2.5-flash-native-audio-preview-12-2025']
       ];
 
       // Deduplicate candidates preserving priority order
