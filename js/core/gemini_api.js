@@ -101,7 +101,7 @@
     return text;
   }
 
-  async function callGenerateContent(payload, preferredModel) {
+async function callGenerateContent(payload, preferredModel) {
     const cfg = getSettings();
     if (!cfg.apiKey) {
       throw new Error('يرجى إدخال مفتاح Gemini API الخاص بك من الإعدادات ⚙️ أولاً.');
