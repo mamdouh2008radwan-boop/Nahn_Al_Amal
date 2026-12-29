@@ -10,6 +10,7 @@
     const savedModel = (!s.textModel || s.textModel === 'gemini-2.0-flash' || s.textModel === 'gemini-2.5-flash')
       ? 'gemini-3.8-flash'
       : s.textModel;
+
     return {
       userName: (user && user.name) || 'ممدوح',
       apiKey: (s.geminiApiKey || '').trim(),
@@ -72,7 +73,9 @@
         if (!res.ok) {
           const msg = (data && data.error && data.error.message) || `HTTP ${res.status}`;
           lastErr = new Error(msg);
-          if (res.status === 404 || /not found|not supported|no longer available/i.test(msg)) continue;
+          if (res.status === 404 || /not found|not supported|no longer available|deprecated/i.test(msg)) {
+            continue;
+          }
           throw lastErr;
         }
         const text =
@@ -116,14 +119,18 @@
       chatHistory.push({ role: 'user', parts: [{ text: String(userMessage || '') }] });
       if (chatHistory.length > 16) chatHistory = chatHistory.slice(-16);
 
-      const { text } = await callGenerateContent({
-        systemInstruction: { parts: [{ text: sys }] },
-        contents: chatHistory,
-        generationConfig: { temperature: 0.7, maxOutputTokens: 900 }
-      });
-
-      chatHistory.push({ role: 'model', parts: [{ text }] });
-      return text;
+      try {
+        const { text } = await callGenerateContent({
+          systemInstruction: { parts: [{ text: sys }] },
+          contents: chatHistory,
+          generationConfig: { temperature: 0.7, maxOutputTokens: 900 }
+        });
+        chatHistory.push({ role: 'model', parts: [{ text }] });
+        return text;
+      } catch (err) {
+        chatHistory.pop();
+        throw err;
+      }
     },
 
     async gradeAnswer({ type, question, rubric, modelAnswer, userAnswer }) {
