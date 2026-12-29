@@ -1,12 +1,7 @@
 (function (window, document) {
   'use strict';
 
-  const DEPRECATED_LIVE = new Set([
-    'gemini-2.5-flash-native-audio-preview-12-2025',
-    'gemini-2.5-flash-preview-native-audio-dialog',
-    'gemini-2.0-flash-live-001',
-    'gemini-2.0-flash-exp'
-  ]);
+const DEPRECATED_LIVE = new Set(['gemini-2.0-flash-exp']);
 
   let ws = null;
   let connected = false;
