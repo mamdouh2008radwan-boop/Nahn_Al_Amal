@@ -4,7 +4,7 @@
   const API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
   let chatHistory = [];
 
-function getSettings() {
+  function getSettings() {
     const user = window.NAHN_STORAGE && window.NAHN_STORAGE.getActiveUser();
     const s = (user && user.progress && user.progress.settings) || {};
     const savedModel = (!s.textModel || s.textModel === 'gemini-2.0-flash' || s.textModel === 'gemini-2.5-flash')
@@ -52,8 +52,11 @@ function getSettings() {
       throw new Error('يرجى إدخال مفتاح Gemini API الخاص بك من الإعدادات ⚙️ أولاً.');
     }
 
-const modelsToTry = Array.from(
-      new Set([preferredModel || cfg.textModel, 'gemini-3.8-flash', 'gemini-2.5-flash'].filter((m) => m && m !== 'gemini-2.0-flash'))
+    const modelsToTry = Array.from(
+      new Set(
+        [preferredModel || cfg.textModel, 'gemini-3.8-flash', 'gemini-2.5-flash']
+          .filter((m) => m && m !== 'gemini-2.0-flash')
+      )
     );
 
     let lastErr = null;
@@ -70,23 +73,6 @@ const modelsToTry = Array.from(
           const msg = (data && data.error && data.error.message) || `HTTP ${res.status}`;
           lastErr = new Error(msg);
           if (res.status === 404 || /not found|not supported|no longer available/i.test(msg)) continue;
-          throw lastErr;
-        }
-
-    let lastErr = null;
-    for (const model of modelsToTry) {
-      try {
-        const url = `${API_BASE}/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          const msg = (data && data.error && data.error.message) || `HTTP ${res.status}`;
-          lastErr = new Error(msg);
-          if (res.status === 404 || /not found|not supported/i.test(msg)) continue;
           throw lastErr;
         }
         const text =
@@ -195,7 +181,7 @@ Return ONLY valid JSON with this exact schema:
     // 1) mcq: { "kind": "mcq", "topic": "...", "q": "...", "options": ["A...", "B...", "C...", "D..."], "answer": 0, "explanation": "<Arabic+English explanation>" }
     // 2) tf: { "kind": "tf", "topic": "...", "q": "...", "answer": true, "explanation": "..." }
     // 3) gap: { "kind": "gap", "topic": "...", "q": "Sentence with _____ and hint", "accepted": ["word1", "word2"], "answer": "word1", "explanation": "..." }
-    // 4) ordering: { "kind": "ordering", "topic": "...", "q": "Arrange in exact order:", "items": ["Step 1", "Step 2", "Step 3", "Step 4"], "explanation": "..." } // items MUST be in the CORRECT order; UI will shuffle them!
+    // 4) ordering: { "kind": "ordering", "topic": "...", "q": "Arrange in exact order:", "items": ["Step 1", "Step 2", "Step 3", "Step 4"], "explanation": "..." }
     // 5) spot: { "kind": "spot", "topic": "...", "q": "Draft with error to rewrite formally", "wrongPart": "...", "modelAnswer": "...", "keywords": ["formal", "words"], "rubric": "...", "explanation": "..." }
     // 6) open: { "kind": "open", "topic": "...", "q": "Open-ended task / rough notes", "modelAnswer": "...", "keywords": ["verb", "metric"], "rubric": "...", "explanation": "..." }
   ]
