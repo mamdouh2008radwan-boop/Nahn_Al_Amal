@@ -1,7 +1,7 @@
 (function (window, document) {
   'use strict';
 
-const DEPRECATED_LIVE = new Set(['gemini-2.0-flash-exp']);
+  const ECHO_COOLDOWN_MS = 550;
 
   let ws = null;
   let connected = false;
@@ -17,6 +17,7 @@ const DEPRECATED_LIVE = new Set(['gemini-2.0-flash-exp']);
   let nextPlayTime = 0;
   let activeSources = [];
   let isModelSpeaking = false;
+  let lastSpeakerActivityMs = 0;
   let bargeInFrames = 0;
 
   // Streaming transcript bubbles
@@ -165,22 +166,23 @@ const DEPRECATED_LIVE = new Set(['gemini-2.0-flash-exp']);
     src.buffer = audioBuffer;
     src.connect(outputCtx.destination);
 
-    // Smooth jitter-free chaining (only add buffer on underrun)
     const now = outputCtx.currentTime;
-    if (nextPlayTime < now) nextPlayTime = now + 0.06;
+    if (nextPlayTime < now) nextPlayTime = now + 0.05;
     src.start(nextPlayTime);
     nextPlayTime += audioBuffer.duration;
 
     isModelSpeaking = true;
-    setDockUI(`Gemini يتحدث (${activeLiveModel || 'Live'})... قاطعه في أي لحظة`, true, true);
+    lastSpeakerActivityMs = Date.now();
+    setDockUI(`Gemini يتحدث (${activeLiveModel || 'Live'})...`, true, true);
     activeSources.push(src);
 
     src.onended = () => {
       activeSources = activeSources.filter((s) => s !== src);
+      lastSpeakerActivityMs = Date.now();
       if (activeSources.length === 0) {
         isModelSpeaking = false;
         if (connected) {
-          setDockUI(`متصل Live (${activeLiveModel || '3.8'}) — تحدث بحرية 🎙️`, true, false);
+          setDockUI(`متصل Live (${activeLiveModel || 'Live'}) — تحدث بحرية 🎙️`, true, false);
         }
       }
     };
@@ -205,19 +207,23 @@ const DEPRECATED_LIVE = new Set(['gemini-2.0-flash-exp']);
       if (!connected || !ws || ws.readyState !== WebSocket.OPEN) return;
       const input = ev.inputBuffer.getChannelData(0);
 
-      // Raised threshold to prevent laptop speaker echo from chopping AI audio
       let sum = 0;
       for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
       const rms = Math.sqrt(sum / input.length);
 
-      if (isModelSpeaking && rms > 0.11) {
-        bargeInFrames += 1;
-        if (bargeInFrames >= 4) {
-          stopAllPlayback();
+      const inCooldown = (Date.now() - lastSpeakerActivityMs) < ECHO_COOLDOWN_MS;
+      if (isModelSpeaking) {
+        if (rms > 0.14) {
+          bargeInFrames += 1;
+          if (bargeInFrames >= 3) {
+            stopAllPlayback();
+            bargeInFrames = 0;
+          }
+        } else {
           bargeInFrames = 0;
         }
-      } else {
-        bargeInFrames = 0;
+      } else if (inCooldown) {
+        return;
       }
 
       const pcm16k = downsampleTo16k(input, inputCtx.sampleRate);
@@ -246,45 +252,6 @@ const DEPRECATED_LIVE = new Set(['gemini-2.0-flash-exp']);
     inputProcessor = null;
     inputCtx = null;
     micStream = null;
-  }
-
-  // ================= AUTO-DISCOVER LIVE (BIDI) MODELS =================
-  async function discoverLiveModels(apiKey) {
-    const found = [];
-    for (const ver of ['v1beta', 'v1alpha']) {
-      try {
-        const res = await fetch(
-          `https://generativelanguage.googleapis.com/${ver}/models?key=${encodeURIComponent(apiKey)}`
-        );
-        if (!res.ok) continue;
-        const data = await res.json();
-        const list = (data && data.models) || [];
-        list.forEach((m) => {
-          const methods = m.supportedGenerationMethods || [];
-          if (methods.includes('bidiGenerateContent')) {
-            const name = String(m.name || '').replace(/^models\//, '');
-            if (name && !DEPRECATED_LIVE.has(name)) {
-              found.push([ver, name]);
-            }
-          }
-        });
-      } catch (_) {}
-    }
-
-    const scoreModel = (name) => {
-      let s = 0;
-      if (/3\.8/i.test(name)) s += 200;
-      else if (/3\.5/i.test(name)) s += 140;
-      else if (/3\./i.test(name)) s += 110;
-      if (/lite/i.test(name)) s += 80;
-      if (/native-audio/i.test(name)) s += 70;
-      if (/live/i.test(name)) s += 50;
-      if (/flash/i.test(name)) s += 30;
-      return s;
-    };
-
-    found.sort((a, b) => scoreModel(b[1]) - scoreModel(a[1]));
-    return found;
   }
 
   // ================= LIVE WEBSOCKET ENGINE =================
@@ -316,7 +283,7 @@ const DEPRECATED_LIVE = new Set(['gemini-2.0-flash-exp']);
             responseModalities: ['AUDIO'],
             speechConfig: {
               voiceConfig: {
-                prebuiltVoiceConfig: { voiceName: cfg.voice || 'Aoede' }
+                prebuiltVoiceConfig: { voiceName: cfg.voice || 'Puck' }
               }
             }
           },
@@ -395,7 +362,6 @@ const DEPRECATED_LIVE = new Set(['gemini-2.0-flash-exp']);
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
       setDockUI('المتصفح لا يدعم المايك التلقائي — استخدم الشات النصي بالأسفل', false, false);
-      if (window.NAHN_APP) window.NAHN_APP.showToast('يمكنك الكتابة لـ Gemini مباشرة في الشات التفاعلي', 'warn');
       return;
     }
 
@@ -463,32 +429,24 @@ const DEPRECATED_LIVE = new Set(['gemini-2.0-flash-exp']);
 
     async connect(cfg) {
       if (connected) this.disconnect();
-      currentCfg = Object.assign({ voice: 'Aoede', context: { label: 'خريطة الرحلة', details: '' } }, cfg || {});
-      setDockUI('جارٍ البحث عن أحدث موديل Gemini 3.8 Live...', false, false);
-
-      // 1. Discover real live models supported on this API key (prioritizing 3.8 & lite)
-      const discovered = await discoverLiveModels(currentCfg.apiKey);
+      currentCfg = Object.assign({ voice: 'Puck', context: { label: 'خريطة الرحلة', details: '' } }, cfg || {});
+      setDockUI('جارٍ الاتصال بـ Gemini Live...', false, false);
 
       const userModel =
-        currentCfg.model && currentCfg.model !== 'auto' && !DEPRECATED_LIVE.has(currentCfg.model)
+        currentCfg.model && currentCfg.model !== 'auto' && currentCfg.model !== 'gemini-3.8-flash-lite'
           ? currentCfg.model
           : null;
 
+      // Exact Nextronic proven priority order on v1beta!
       const rawCandidates = [
-        ...(userModel ? [['v1beta', userModel], ['v1alpha', userModel]] : []),
-        ...discovered,
-        ['v1beta', 'gemini-3.8-flash-lite'],
-        ['v1alpha', 'gemini-3.8-flash-lite'],
-        ['v1beta', 'gemini-3.8-flash-native-audio-preview'],
-        ['v1alpha', 'gemini-3.8-flash-native-audio-preview'],
-        ['v1beta', 'gemini-3.8-flash-live'],
-        ['v1beta', 'gemini-3.8-flash'],
-        ['v1beta', 'gemini-3.5-flash-lite'],
+        ...(userModel ? [['v1beta', userModel]] : []),
+        ['v1beta', 'gemini-3.8-live'],
         ['v1beta', 'gemini-2.5-flash-native-audio-preview-12-2025'],
+        ['v1beta', 'gemini-2.5-flash-native-audio-preview-09-2025'],
+        ['v1alpha', 'gemini-3.8-live'],
         ['v1alpha', 'gemini-2.5-flash-native-audio-preview-12-2025']
       ];
 
-      // Deduplicate candidates preserving priority order
       const seen = new Set();
       const candidates = rawCandidates.filter(([v, m]) => {
         const key = `${v}:${m}`;
@@ -506,7 +464,6 @@ const DEPRECATED_LIVE = new Set(['gemini-2.0-flash-exp']);
           chosenModel = mdl;
           break;
         } catch (_) {
-          // Retry minimal setup without transcription flags in case model rejects optional fields
           try {
             liveSocket = await openWebSocketAttempt(currentCfg, ver, mdl, false);
             chosenModel = mdl;
@@ -533,7 +490,7 @@ const DEPRECATED_LIVE = new Set(['gemini-2.0-flash-exp']);
         }
       } else {
         if (window.NAHN_APP) {
-          window.NAHN_APP.showToast('لم يتوفر اتصال WebSocket Live على هذا المفتاح — تم التبديل للوضع الاحتياطي', 'warn');
+          window.NAHN_APP.showToast('تعذر فتح WebSocket Live — تم التبديل للوضع الاحتياطي', 'warn');
         }
         startSmartVoiceFallback(currentCfg);
       }
