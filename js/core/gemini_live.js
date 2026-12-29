@@ -438,7 +438,6 @@
           await startMicStreaming();
           setDockUI('متصل بـ Gemini Live — تحدث بحرية وقاطعه في أي لحظة 🎙️', true, false);
           if (window.NAHN_APP) window.NAHN_APP.showToast('تم الاتصال بـ Gemini Live الصوتي بنجاح! 🎙️', 'success');
-          // Kick off warm greeting aware of screen context
           this.sendText(`أهلاً يا Gemini، أنا ${currentCfg.userName || 'ممدوح'} وحالياً فاتح: ${currentCfg.context?.label || 'خريطة الرحلة'}. حيّيني سريعاً وابدأ معايا!`);
         } catch (micErr) {
           this.disconnect();
@@ -466,48 +465,49 @@
       setDockUI('جاهز للاستماع والمقاطعة الفورية (Barge-in)', false, false);
     },
 
-    sendText(text) {
+    async sendText(text) {
       const clean = String(text || '').trim();
       if (!clean) return;
+
       if (connected && mode === 'live_ws' && ws && ws.readyState === WebSocket.OPEN) {
         stopAllPlayback();
         finalizeStreamBubbles();
+        const ctxNote = currentCfg?.context?.label ? `[السياق: ${currentCfg.context.label}] ` : '';
         ws.send(
           JSON.stringify({
             clientContent: {
-              turns: [{ role: 'user', parts: [{ text: clean }] }],
+              turns: [{ role: 'user', parts: [{ text: ctxNote + clean }] }],
               turnComplete: true
             }
           })
         );
+        return;
+      }
+
+      if (window.NAHN_AI && typeof window.NAHN_AI.chatWithTutor === 'function') {
+        setDockUI('Gemini يكتب ويرد الآن...', connected, false);
+        try {
+          const reply = await window.NAHN_AI.chatWithTutor(clean, currentCfg?.context);
+          if (window.NAHN_APP) window.NAHN_APP.appendLiveMessage('ai', reply);
+          if (connected && window.NAHN_AUDIO) {
+            const hasArabic = /[\u0600-\u06FF]/.test(reply);
+            window.NAHN_AUDIO.speak(reply, hasArabic ? 'ar-EG' : 'en-GB', 1.0);
+          }
+        } catch (err) {
+          if (window.NAHN_APP) window.NAHN_APP.appendLiveMessage('ai', err.message || 'تأكد من مفتاح Gemini API في الإعدادات.');
+        } finally {
+          setDockUI(
+            connected ? 'وضع الصوت الذكي نشط — تحدث الآن 🎙️' : 'جاهز للاستماع والمقاطعة الفورية (Barge-in)',
+            connected,
+            false
+          );
+        }
       }
     },
 
     updateContext(contextObj) {
       if (!currentCfg) currentCfg = { context: contextObj };
       else currentCfg.context = contextObj;
-
-      if (connected && mode === 'live_ws' && ws && ws.readyState === WebSocket.OPEN && contextObj) {
-        try {
-          ws.send(
-            JSON.stringify({
-              clientContent: {
-                turns: [
-                  {
-                    role: 'user',
-                    parts: [
-                      {
-                        text: `[تحديث سياق الشاشة الحالي للطالب — لا ترد إلا إذا سألك]: ${contextObj.label}\n${contextObj.details || ''}`
-                      }
-                    ]
-                  }
-                ],
-                turnComplete: false
-              }
-            })
-          );
-        } catch (_) {}
-      }
     }
   };
 
