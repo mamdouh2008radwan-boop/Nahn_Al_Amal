@@ -1,7 +1,7 @@
 {
   "platform": "Nahn Al-Amal",
   "target": "40/40",
-  "updatedAt": "2026-12-29T00:00:00Z",
+  "updatedAt": "2026-12-30T07:51:14.464Z",
   "users": [
     {
       "id": "mamdouh",
@@ -10,18 +10,20 @@
       "isPrimary": true,
       "avatarColor": "#00f0ff",
       "avatarInitials": "MR",
-      "xp": 0,
-      "level": 1,
-      "stage": 1,
-      "wordsMastered": 0,
-      "examsPassed": 0,
+      "passwordHash": "182037cdaad2fb2cb8ca83d976181b70e0bb5c9b3dc04c7b4dc6d16a63a37994",
+      "xp": 1450,
+      "level": 6,
+      "stage": 4,
+      "wordsMastered": 107,
+      "examsPassed": 3,
       "bestFinal": 0,
-      "streak": 1,
       "badges": [
-        "المؤسس"
+        "المؤسس",
+        "بطل المجموعة 1",
+        "بطل المجموعة 2",
+        "بطل المجموعة 3"
       ],
-      "passwordHash": null,
-      "lastActive": "2026-12-29T00:00:00Z"
+      "lastActive": "2026-12-30T07:50:09.414Z"
     }
   ]
 }
