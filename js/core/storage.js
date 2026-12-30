@@ -87,7 +87,7 @@
     return clean.slice(0, 2).toUpperCase();
   }
 
-function loadDB() {
+  function loadDB() {
     try {
       const raw = localStorage.getItem(DB_KEY);
       if (!raw) {
@@ -404,17 +404,22 @@ function loadDB() {
 
     getJourneyStats(user) {
       const p = (user && user.progress) || DEFAULT_USER_PROGRESS();
-      const wordsMastered = (p.masteredWords || []).length;
+      const rs = (user && user.remoteStats) || null;
+      const localWords = (p.masteredWords || []).length;
+      const wordsMastered = Math.max(localWords, rs ? (rs.wordsMastered || 0) : 0);
+
       const vocabGroupsPassed = Object.values(p.vocabGroupExams || {}).filter((g) => g.passed).length;
       const formatExamsPassedCount = Object.values(p.formatExamsPassed || {}).reduce(
         (acc, arr) => acc + (Array.isArray(arr) ? arr.length : 0),
         0
       );
       const finalsCompleted = Object.keys(p.finalMocks || {}).length;
-      const bestFinal = Object.values(p.finalMocks || {}).reduce((m, item) => Math.max(m, item.score || 0), 0);
+      const localBestFinal = Object.values(p.finalMocks || {}).reduce((m, item) => Math.max(m, item.score || 0), 0);
+      const bestFinal = Math.max(localBestFinal, rs ? (rs.bestFinal || 0) : 0);
 
       // Total milestone gates: 6 vocab groups + 1 master vocab + 60 format exams + 3 finals = 70
-      const totalExamsPassed = vocabGroupsPassed + (p.masterVocabExam?.passed ? 1 : 0) + formatExamsPassedCount + finalsCompleted;
+      const localExamsPassed = vocabGroupsPassed + (p.masterVocabExam?.passed ? 1 : 0) + formatExamsPassedCount + finalsCompleted;
+      const totalExamsPassed = Math.max(localExamsPassed, rs ? (rs.examsPassed || 0) : 0);
       const totalMilestones = 180 + 70;
       const completedUnits = Math.min(180, wordsMastered) + Math.min(70, totalExamsPassed);
       const overallPct = Math.min(100, Math.round((completedUnits / totalMilestones) * 100));
@@ -434,6 +439,7 @@ function loadDB() {
           else break;
         }
       }
+      if (rs && (rs.stage || 1) > currentStage) currentStage = rs.stage;
 
       return {
         wordsMastered,
@@ -478,25 +484,57 @@ function loadDB() {
       };
     },
 
-    // Pull leaderboard from GitHub raw JSON (free) or local data/leaderboard.json
+    // Pull leaderboard from GitHub API (zero cache when token set) or raw/local JSON
     async pullFromGitHub() {
       const db = loadDB();
       const cfg = db.githubSync || {};
-      let url = 'data/leaderboard.json';
-      if (cfg.owner && cfg.repo) {
-        const branch = cfg.branch || 'main';
-        const path = cfg.path || 'data/leaderboard.json';
-        url = `https://raw.githubusercontent.com/${cfg.owner}/${cfg.repo}/${branch}/${path}?t=${Date.now()}`;
+      const activeId = this.getActiveUserId();
+      const branch = cfg.branch || 'main';
+      const path = cfg.path || 'data/leaderboard.json';
+
+      let remote = null;
+      if (cfg.owner && cfg.repo && cfg.token) {
+        try {
+          const apiUrl = `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/${path}?ref=${encodeURIComponent(branch)}&t=${Date.now()}`;
+          const apiRes = await fetch(apiUrl, {
+            cache: 'no-store',
+            headers: {
+              Authorization: `Bearer ${cfg.token}`,
+              Accept: 'application/vnd.github+json'
+            }
+          });
+          if (apiRes.ok) {
+            const meta = await apiRes.json();
+            if (meta && meta.content) {
+              const cleanB64 = String(meta.content).replace(/\s+/g, '');
+              remote = JSON.parse(decodeURIComponent(escape(atob(cleanB64))));
+            }
+          }
+        } catch (_) {}
       }
-      const res = await fetch(url, { cache: 'no-store' });
-      if (!res.ok) throw new Error('تعذر قراءة ملف الليدربورد من GitHub');
-      const remote = await res.json();
+
+      if (!remote) {
+        let url = 'data/leaderboard.json';
+        if (cfg.owner && cfg.repo) {
+          url = `https://raw.githubusercontent.com/${cfg.owner}/${cfg.repo}/${branch}/${path}?t=${Date.now()}`;
+        }
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) throw new Error('تعذر قراءة ملف الليدربورد من GitHub');
+        remote = await res.json();
+      }
+
       if (!remote || !Array.isArray(remote.users)) return { merged: 0 };
 
       let merged = 0;
       remote.users.forEach((ru) => {
         if (!ru.id) return;
         const local = db.users[ru.id];
+        const rStats = {
+          stage: ru.stage || 1,
+          wordsMastered: ru.wordsMastered || 0,
+          examsPassed: ru.examsPassed || 0,
+          bestFinal: ru.bestFinal || 0
+        };
         if (!local) {
           db.users[ru.id] = {
             id: ru.id,
@@ -508,6 +546,7 @@ function loadDB() {
             passwordHash: ru.passwordHash || null,
             createdAt: ru.lastActive || new Date().toISOString(),
             lastActive: ru.lastActive || new Date().toISOString(),
+            remoteStats: rStats,
             progress: Object.assign(DEFAULT_USER_PROGRESS(), {
               xp: ru.xp || 0,
               level: ru.level || 1,
@@ -515,9 +554,12 @@ function loadDB() {
             })
           };
           merged++;
-        } else if ((ru.xp || 0) > (local.progress?.xp || 0)) {
-          local.progress.xp = ru.xp;
-          local.progress.level = ru.level || local.progress.level;
+        } else if (ru.id !== activeId || (ru.xp || 0) > (local.progress?.xp || 0)) {
+          if ((ru.xp || 0) >= (local.progress?.xp || 0)) {
+            local.progress.xp = ru.xp || 0;
+            local.progress.level = ru.level || local.progress.level;
+            local.remoteStats = rStats;
+          }
           local.progress.badges = Array.from(new Set([...(local.progress.badges || []), ...(ru.badges || [])]));
           merged++;
         }
@@ -534,13 +576,17 @@ function loadDB() {
       if (!cfg.owner || !cfg.repo || !cfg.token) {
         return { pushed: false, reason: 'missing_config' };
       }
+      // Pull & merge first so neither user overwrites the other's score
+      try { await this.pullFromGitHub(); } catch (_) {}
+
       const branch = cfg.branch || 'main';
       const path = cfg.path || 'data/leaderboard.json';
       const apiUrl = `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/${path}`;
 
       let sha = undefined;
       try {
-        const getRes = await fetch(`${apiUrl}?ref=${branch}`, {
+        const getRes = await fetch(`${apiUrl}?ref=${encodeURIComponent(branch)}&t=${Date.now()}`, {
+          cache: 'no-store',
           headers: { Authorization: `Bearer ${cfg.token}`, Accept: 'application/vnd.github+json' }
         });
         if (getRes.ok) {
@@ -568,8 +614,9 @@ function loadDB() {
         })
       });
       if (!putRes.ok) throw new Error('فشل الرفع إلى GitHub — تأكد من صلاحية الـ Token واسم الـ Repo');
-      db.githubSync.lastSyncedAt = new Date().toISOString();
-      saveDB(db);
+      const freshDb = loadDB();
+      freshDb.githubSync.lastSyncedAt = new Date().toISOString();
+      saveDB(freshDb);
       return { pushed: true };
     },
 
