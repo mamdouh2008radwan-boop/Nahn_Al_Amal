@@ -108,12 +108,8 @@ function buildMasterVocabExam() {
     return [];
   }
 
-  function isFormatUnlocked(user, formatKey) {
-    const st = window.NAHN_STORAGE.getJourneyStats(user);
-    if (formatKey === 'vocab_master') return st.vocabGroupsPassed >= 6 || st.currentStage >= 7;
-    if (formatKey === 'finals') return st.currentStage >= 14 || (user.progress.masterVocabExam && user.progress.masterVocabExam.passed && st.formatExamsPassedCount >= 6);
-    // All 6 formats open once master vocab gate (>= 80%) is passed, sequentially or progressively
-    return !!(user.progress.masterVocabExam && user.progress.masterVocabExam.passed);
+function isFormatUnlocked(user, formatKey) {
+    return true;
   }
 
   // ================= START ANY EXAM =================
