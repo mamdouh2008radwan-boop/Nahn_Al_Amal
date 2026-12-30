@@ -49,10 +49,9 @@
     return copy;
   }
 
-  function buildMasterVocabExam() {
+function buildMasterVocabExam() {
     const Vocab = window.NAHN_VOCAB_DATA;
     const allWords = Vocab ? Vocab.words : [];
-    // 5 words from each of the 6 groups = 30 questions (must score >= 80% -> 24/30)
     const selected = [];
     for (let g = 1; g <= 6; g++) {
       const gw = allWords.filter((w) => w.group === g).sort(() => Math.random() - 0.5).slice(0, 5);
@@ -68,7 +67,7 @@
           kind: 'gap',
           points: 1,
           topic: `المجموعة ${w.group}`,
-          q: `Type the exact Business English term for: "${w.enDef}" (${w.arMeaning}) — Cue: ${w.examCue}`,
+          q: `Type the exact Business English term for: "${w.enDef}"`,
           answer: w.word,
           accepted: [w.word.toLowerCase()],
           explanation: `${w.word} (${w.arMeaning}) — ${w.example}`
@@ -79,7 +78,7 @@
         kind: 'mcq',
         points: 1,
         topic: `المجموعة ${w.group}`,
-        q: `Choose the right term matching: "${w.enDef}" (${w.arMeaning})`,
+        q: `Choose the right term matching: "${w.enDef}"`,
         options: opts.map((o) => o.word),
         answer: opts.findIndex((o) => o.id === w.id),
         explanation: `${w.word} (${w.arMeaning}) — ${w.example}`
