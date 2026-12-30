@@ -86,13 +86,13 @@
               (s.band === 'master' && p.masterVocabExam && p.masterVocabExam.passed) ||
               (s.band === 'finals' && st.finalsCompleted >= 3);
             const isCurrent = s.id === st.currentStage;
-            const isLocked = s.id > st.currentStage && !isDone;
-            const cls = isDone ? 'node-done' : isCurrent ? 'node-current' : 'node-locked';
+            const isLocked = false;
+            const cls = isDone ? 'node-done' : 'node-current';
             const pill = isDone
               ? '<span class="node-status-pill pill-done">مضيئة ومكتملة ✓</span>'
               : isCurrent
               ? '<span class="node-status-pill pill-active">أنت هنا الآن ⚡</span>'
-              : '<span class="node-status-pill pill-locked">مغلقة 🔒</span>';
+              : '<span class="node-status-pill pill-active">مفتوحة الآن 🔓</span>';
 
             return `
               <article class="map-node ${cls}" data-stage-id="${s.id}">
