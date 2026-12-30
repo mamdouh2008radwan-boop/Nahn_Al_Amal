@@ -18,11 +18,11 @@
     return !!(prev && prev.passed);
   }
 
-  function buildVocabGroupExam(groupId) {
+function buildVocabGroupExam(groupId) {
     const data = window.NAHN_VOCAB_DATA;
     const groupWords = data.getGroupWords(groupId);
     const allWords = data.words;
-    // 25 questions x 2 points = 50 points total (Gate: strictly > 45 points -> 46, 48, or 50!)
+    // 25 questions x 2 points = 50 points total (Gate: strictly > 45 points)
     const shuffled = [...groupWords].sort(() => Math.random() - 0.5).slice(0, 25);
 
     const questions = shuffled.map((w, idx) => {
@@ -38,7 +38,7 @@
           kind: 'mcq',
           points: 2,
           topic: `المجموعة ${groupId}`,
-          q: `Which Business English term matches this definition? "${w.enDef}" (${w.arMeaning})`,
+          q: `Which Business English term matches this definition? "${w.enDef}"`,
           options: opts.map((o) => o.word),
           answer: opts.findIndex((o) => o.id === w.id),
           explanation: `${w.word} = ${w.arMeaning}. Example: ${w.example}`
@@ -49,8 +49,8 @@
           kind: 'mcq',
           points: 2,
           topic: `المجموعة ${groupId}`,
-          q: `What is the accurate meaning of "${w.word}" (${w.pos})? [Cue: ${w.examCue}]`,
-          options: opts.map((o) => `${o.enDef} — (${o.arMeaning})`),
+          q: `What is the accurate meaning of "${w.word}" (${w.pos})?`,
+          options: opts.map((o) => o.enDef),
           answer: opts.findIndex((o) => o.id === w.id),
           explanation: `${w.word} (${w.arMeaning}): ${w.example}`
         };
