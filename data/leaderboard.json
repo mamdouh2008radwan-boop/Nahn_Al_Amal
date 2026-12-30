@@ -1,7 +1,7 @@
 {
   "platform": "Nahn Al-Amal",
   "target": "40/40",
-  "updatedAt": "2026-12-30T22:09:29.435Z",
+  "updatedAt": "2026-12-30T23:39:50.496Z",
   "users": [
     {
       "id": "mamdouh",
@@ -11,11 +11,11 @@
       "avatarColor": "#00f0ff",
       "avatarInitials": "MR",
       "passwordHash": "182037cdaad2fb2cb8ca83d976181b70e0bb5c9b3dc04c7b4dc6d16a63a37994",
-      "xp": 2046,
-      "level": 9,
+      "xp": 2511,
+      "level": 11,
       "stage": 4,
-      "wordsMastered": 150,
-      "examsPassed": 4,
+      "wordsMastered": 180,
+      "examsPassed": 5,
       "bestFinal": 33.1,
       "badges": [
         "المؤسس",
@@ -23,7 +23,7 @@
         "بطل المجموعة 2",
         "بطل المجموعة 3"
       ],
-      "lastActive": "2026-12-30T22:09:21.446Z"
+      "lastActive": "2026-12-30T23:34:44.864Z"
     },
     {
       "id": "راشد",
