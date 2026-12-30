@@ -250,16 +250,17 @@
       });
     },
 
-    toggleMasteredWord(wordId) {
+toggleMasteredWord(wordId) {
       let becameMastered = false;
       const user = this.updateActiveProgress((p) => {
         const idx = p.masteredWords.indexOf(wordId);
         if (idx === -1) {
           p.masteredWords.push(wordId);
-          p.xp += 10;
+          p.xp = (p.xp || 0) + 10;
           becameMastered = true;
         } else {
           p.masteredWords.splice(idx, 1);
+          p.xp = Math.max(0, (p.xp || 0) - 10);
         }
       });
       return { user, becameMastered };
