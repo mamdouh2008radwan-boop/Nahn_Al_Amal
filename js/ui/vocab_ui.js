@@ -13,9 +13,7 @@
   };
 
   function isGroupUnlocked(user, groupId) {
-    if (groupId <= 1) return true;
-    const prev = user.progress.vocabGroupExams && user.progress.vocabGroupExams[groupId - 1];
-    return !!(prev && prev.passed);
+    return true;
   }
 
 function buildVocabGroupExam(groupId) {
