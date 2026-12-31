@@ -1,7 +1,7 @@
 {
   "platform": "Nahn Al-Amal",
   "target": "40/40",
-  "updatedAt": "2026-12-31T00:30:58.050Z",
+  "updatedAt": "2026-12-31T05:41:54.078Z",
   "users": [
     {
       "id": "mamdouh",
@@ -10,7 +10,7 @@
       "isPrimary": true,
       "avatarColor": "#00f0ff",
       "avatarInitials": "MR",
-      "passwordHash": "182037cdaad2fb2cb8ca83d976181b70e0bb5c9b3dc04c7b4dc6d16a63a37994",
+      "passwordHash": null,
       "xp": 2871,
       "level": 12,
       "stage": 4,
@@ -23,7 +23,7 @@
         "بطل المجموعة 2",
         "بطل المجموعة 3"
       ],
-      "lastActive": "2026-12-31T00:30:51.132Z"
+      "lastActive": "2026-12-30T07:04:08.322Z"
     },
     {
       "id": "راشد",
@@ -33,18 +33,20 @@
       "avatarColor": "#10b981",
       "avatarInitials": "را",
       "passwordHash": "03e464f43810f5d1258b2d33d347145b576cb6f7312081b2e7e3ed6c52673b55",
-      "xp": 860,
-      "level": 4,
-      "stage": 3,
-      "wordsMastered": 62,
-      "examsPassed": 2,
+      "xp": 1880,
+      "level": 8,
+      "stage": 5,
+      "wordsMastered": 120,
+      "examsPassed": 4,
       "bestFinal": 0,
       "badges": [
         "بداية الرحلة",
         "بطل المجموعة 1",
-        "بطل المجموعة 2"
+        "بطل المجموعة 2",
+        "بطل المجموعة 3",
+        "بطل المجموعة 4"
       ],
-      "lastActive": "2026-12-30T07:52:16.749Z"
+      "lastActive": "2026-12-31T05:41:40.564Z"
     }
   ]
 }
